@@ -1,7 +1,7 @@
 # NBA Betting Model — Development Plan
 
 **Last updated**: 2026-02-17
-**Status**: Phase 4a+4b complete. v4 model — 0.6362 log loss, +27.3% ROI (conservative). Step 4c next.
+**Status**: Phase 4c complete. Ensemble experiment: XGBoost still best. Moving to Phase 5.
 
 ---
 
@@ -67,11 +67,19 @@
 - [x] Betting ROI: +27.3% conservative (f=0.10, edge>3%), +13.8% default Kelly
 - [x] Caution: ROI jump may be noise — model quality metrics barely changed
 
-#### Step 4c: Ensemble / Stacking (NEXT)
-- [ ] Try LightGBM alongside XGBoost
-- [ ] Logistic regression as a simple baseline
-- [ ] Stack multiple models — average or learned combination
-- [ ] **Commit after each experiment**
+#### Step 4c: Ensemble / Stacking ✓
+- [x] LightGBM: 0.6368 log loss, 64.6% acc, 4.7% cal error (very close to XGB)
+- [x] Logistic Regression: 0.6492 log loss, 62.7% acc (weakest — drags ensembles down)
+- [x] Avg-2 (XGB+LGBM): 0.6364 log loss — tied with standalone XGB
+- [x] Avg-3 (all 3): 0.6370 — LR inclusion hurts
+- [x] Stacked meta-learner: 0.6422 — worse than base models (cal set too small)
+- [x] **Result: no gain from ensembling**. Models learn same patterns from same features.
+- [x] XGBoost v4 remains the best model. Saved ensemble artifact to `ensemble_v1.pkl`.
+
+#### Step 4d: Extend Holdout Data (NEXT)
+- [ ] Scrape/find moneyline odds for 2023-2026 seasons
+- [ ] Extend holdout period to validate on more data (currently only 664 games)
+- [ ] Re-evaluate v4 model on extended holdout — is +27.3% ROI real or noise?
 
 ---
 
