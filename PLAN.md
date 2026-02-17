@@ -1,7 +1,7 @@
 # NBA Betting Model — Development Plan
 
 **Last updated**: 2026-02-17
-**Status**: Phase 3 complete. RFECV + architecture refactor done. First profitable config found.
+**Status**: Phase 3 complete. v2 model profitable (+8.1% ROI best config). Phase 4 next.
 
 ---
 
@@ -30,46 +30,47 @@
 - [x] Model saved as `moneyline_xgb_v2.pkl`
 
 ### Phase 3 Results (v2 model)
-- **15 features** selected by RFECV (from 88). Key survivors:
+- **15 features** selected by RFECV (from 92). Key survivors:
   - Market: home/away implied prob, decimal odds, home_vig_share, favorite_magnitude
   - Sub-agent: ml_vs_spread_gap, spread_pred_vs_line, spread_pred_confidence
-  - Rolling: diff_margin_roll10, diff_win_roll10
-- **Model quality** (holdout): 63.9% acc, 0.6427 log loss, 0.2256 Brier, 6.3% avg cal error
-- **Betting strategies** (holdout):
-  - Default Kelly (f=0.25, edge>2%): -2.1% ROI, 327 bets
-  - **Conservative Kelly (f=0.1, edge>3%): +2.6% ROI, 264 bets, Sharpe 0.44** ← PROFITABLE
-  - Selective (f=0.1, edge>7%): +15.1% ROI, 55 bets
-  - Ultra-selective (edge>10%): +47.5% ROI, 12 bets (tiny sample)
-- **Key insight**: model finds real edges but needs high selectivity to be profitable
-- **Calibration issue**: low-probability bin (0-30%) predicts 25.7% but actual is 46% — model is overconfident on strong favorites / underconfident on underdogs
+  - Rolling: diff_margin_roll10, diff_win_roll10, a_win_roll10
+- **Calibration comparison**: raw > Platt > isotonic (raw model 0.6393 beats Platt 0.6427)
+- **Model quality** (holdout, raw): 63.7% acc, **0.6393 log loss**, 0.2239 Brier, 5.2% avg cal error
+- **Betting strategies** (holdout, raw probs):
+  - f=0.10, edge>1%: **+8.1% ROI, 332 bets, Sharpe 2.15** ← BEST
+  - Aggressive f=0.50, edge>1%: +3.5% ROI, 332 bets, Sharpe 2.15
+  - Fixed 1u, edge>2%: +3.1% ROI, 239 bets
+  - Selective edge>7%: +18.6% ROI, 53 bets
+- **Key insight**: raw probabilities + low edge threshold + many bets = best Sharpe
+- **Calibration issue**: low-prob bin (0-30%) predicts 24% but actual 45%
+- **Pace mismatch agent**: built (4 features), RFECV dropped all — market already prices tempo
 
 ---
 
-## In Progress
+## Next Up
 
-### Phase 4: Improve Model + Calibration
+### Phase 4: Improve Model
 
-#### Step 4a: Fix Calibration Issues
-- [ ] Investigate low-probability bin miscalibration (25.7% pred vs 46% actual)
-- [ ] Try isotonic regression instead of Platt (handles non-linear miscalibration)
-- [ ] More calibration data or different calibration approach
+#### Step 4a: Hyperparameter Tuning (NEXT)
+- [ ] Install optuna: `_venv/bin/pip install optuna`
+- [ ] Bayesian optimization over XGBoost hyperparams on validation set
+- [ ] Objective: minimize log loss (use RFECV-selected 15 features, fixed)
+- [ ] ~100 trials, save best params to config or model artifact
+- [ ] Retrain with best params, compare holdout results to v2 baseline
+- [ ] **Commit after this step**
 
-#### Step 4b: Hyperparameter Tuning
-- [ ] Bayesian optimization (Optuna) over XGBoost hyperparams
-- [ ] Objective: minimize log loss on validation set
-- [ ] With RFECV feature selection in the loop (or fixed from v2)
+#### Step 4b: More Sub-Agents
+- [ ] Pace mismatch agent exists but was dropped — need smarter features
+- [ ] Ideas: underdog value detector, travel fatigue, regression-to-mean indicators
+- [ ] Key principle: only useful if RFECV keeps it (adds info market doesn't price)
+- [ ] After adding: re-run full pipeline, compare to v2
+- [ ] **Commit after each new agent**
 
-#### Step 4c: More Sub-Agents
-- [ ] Pace mismatch (fast vs slow teams — offensive/defensive tempo)
-- [ ] Home/away performance splits (some teams are much better at home)
-- [ ] Division/conference rivalry indicator
-- [ ] Season context (playoff race, tanking teams, rest-in-playoffs)
-- [ ] After adding: re-run RFECV to see which survive
-
-#### Step 4d: Ensemble / Stacking
+#### Step 4c: Ensemble / Stacking
 - [ ] Try LightGBM alongside XGBoost
 - [ ] Logistic regression as a simple baseline
 - [ ] Stack multiple models — average or learned combination
+- [ ] **Commit after each experiment**
 
 ---
 
