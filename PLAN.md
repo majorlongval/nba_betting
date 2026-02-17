@@ -1,7 +1,7 @@
 # NBA Betting Model — Development Plan
 
 **Last updated**: 2026-02-17
-**Status**: Phase 4a complete. v3 model (Optuna-tuned) — 0.6361 log loss, +8.4% ROI. Step 4b next.
+**Status**: Phase 4a+4b complete. v4 model — 0.6362 log loss, +27.3% ROI (conservative). Step 4c next.
 
 ---
 
@@ -59,14 +59,15 @@
 - [x] Best ROI: +8.4% (f=0.10, edge>1%, 186 bets). All configs profitable.
 - [x] Key insight: model wants to be simpler (depth 3 > depth 4, heavy gamma pruning)
 
-#### Step 4b: More Sub-Agents (NEXT)
-- [ ] Pace mismatch agent exists but was dropped — need smarter features
-- [ ] Ideas: underdog value detector, travel fatigue, regression-to-mean indicators
-- [ ] Key principle: only useful if RFECV keeps it (adds info market doesn't price)
-- [ ] After adding: re-run full pipeline, compare to v3 baseline
-- [ ] **Commit after each new agent**
+#### Step 4b: More Sub-Agents ✓
+- [x] ATS performance agent: 7 features, **1 survived RFECV** (diff_ats_margin_10)
+- [x] Trend/trajectory agent: 7 features, **0 survived** (all dropped)
+- [x] Opponent-adjusted agent: 7 features, **1 survived RFECV** (diff_adj_margin_10)
+- [x] v4 holdout: 0.6362 log loss (flat vs v3), 64.3% acc
+- [x] Betting ROI: +27.3% conservative (f=0.10, edge>3%), +13.8% default Kelly
+- [x] Caution: ROI jump may be noise — model quality metrics barely changed
 
-#### Step 4c: Ensemble / Stacking
+#### Step 4c: Ensemble / Stacking (NEXT)
 - [ ] Try LightGBM alongside XGBoost
 - [ ] Logistic regression as a simple baseline
 - [ ] Stack multiple models — average or learned combination
