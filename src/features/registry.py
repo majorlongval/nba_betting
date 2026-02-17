@@ -32,6 +32,7 @@ def compute_all_features(
         spread_predictor,
         situational,
         market_disagreement,
+        pace_mismatch,
     )
 
     result = games.copy()

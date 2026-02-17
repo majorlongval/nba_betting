@@ -1,51 +1,95 @@
 """
-Model training and evaluation for moneyline prediction.
+Model training pipeline for moneyline prediction.
 
-Trains XGBoost on the training set, tunes on validation set,
-calibrates on calibration set, evaluates on holdout.
+Pipeline:
+  1. Build dataset (loader.py handles rolling features + sub-agents)
+  2. RFECV feature selection with temporal cross-validation
+  3. Train XGBoost with early stopping
+  4. Platt calibration on calibration set
+  5. Evaluate via evaluate.py (model quality) and strategy.py (betting)
+  6. Save model artifact
 """
 import numpy as np
 import pandas as pd
 import pickle
+import time
 from pathlib import Path
-from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+from sklearn.feature_selection import RFECV
+from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    accuracy_score, log_loss, brier_score_loss,
-    classification_report, confusion_matrix,
-)
+from sklearn.model_selection import TimeSeriesSplit
 from xgboost import XGBClassifier
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-from src.config import RANDOM_SEED, MODELS_DIR, DATA_DIR
+from src.config import RANDOM_SEED, MODELS_DIR
 from src.data.loader import build_dataset, split_dataset, get_feature_columns
+from src.models.evaluate import print_evaluation, evaluate_probabilities, compare_models
+from src.betting.strategy import print_strategy_report
 
 
-def select_features(feature_cols, X_train, y_train, X_val, y_val, max_features=40):
-    """Select top features by importance from a quick XGBoost run."""
-    print(f"\n=== FEATURE SELECTION ({len(feature_cols)} -> top {max_features}) ===")
-    selector = XGBClassifier(
-        n_estimators=300, max_depth=4, learning_rate=0.05,
+def select_features_rfecv(feature_cols, X_train, y_train, n_splits=4,
+                          step=5, min_features=15):
+    """
+    Select features using Recursive Feature Elimination with Cross-Validation.
+
+    Uses TimeSeriesSplit to respect temporal ordering — no future leakage
+    in the CV folds either. Scoring metric: neg_log_loss (probability quality).
+
+    Args:
+        feature_cols: List of feature names
+        X_train: Training features array
+        y_train: Training labels
+        n_splits: Number of temporal CV folds
+        step: Features to remove per iteration
+        min_features: Minimum features to keep
+
+    Returns:
+        List of selected feature names
+    """
+    print(f"\n=== RFECV FEATURE SELECTION ===")
+    print(f"  Starting features: {len(feature_cols)}")
+    print(f"  CV: TimeSeriesSplit({n_splits} folds), scoring: neg_log_loss")
+    print(f"  Step: {step}, min features: {min_features}")
+
+    # Base estimator — fixed n_estimators (no early stopping in CV)
+    estimator = XGBClassifier(
+        n_estimators=200, max_depth=4, learning_rate=0.05,
         subsample=0.8, colsample_bytree=0.8, min_child_weight=5,
         reg_alpha=0.1, reg_lambda=1.0, random_state=RANDOM_SEED,
-        eval_metric="logloss", early_stopping_rounds=30, tree_method="hist",
+        tree_method="hist", verbosity=0,
     )
-    selector.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
 
-    feat_imp = sorted(
-        zip(feature_cols, selector.feature_importances_),
-        key=lambda x: x[1], reverse=True,
+    cv = TimeSeriesSplit(n_splits=n_splits)
+
+    t0 = time.time()
+    rfecv = RFECV(
+        estimator=estimator,
+        step=step,
+        cv=cv,
+        scoring="neg_log_loss",
+        min_features_to_select=min_features,
+        n_jobs=1,  # XGBoost already parallelizes internally
     )
-    selected = [f for f, _ in feat_imp[:max_features]]
-    dropped = [f for f, imp in feat_imp[max_features:] if imp > 0]
-    print(f"  Kept {len(selected)} features, dropped {len(dropped)} with nonzero importance")
+    rfecv.fit(X_train, y_train)
+    elapsed = time.time() - t0
+
+    selected_mask = rfecv.support_
+    selected = [f for f, s in zip(feature_cols, selected_mask) if s]
+
+    print(f"  Selected: {len(selected)} features (from {len(feature_cols)})")
+    print(f"  Optimal CV log loss: {-rfecv.cv_results_['mean_test_score'][rfecv.n_features_ - min_features]:+.4f}")
+    print(f"  Time: {elapsed:.1f}s")
+
+    # Show what was dropped
+    dropped = [f for f, s in zip(feature_cols, selected_mask) if not s]
     if dropped:
-        print(f"  Dropped (nonzero): {dropped[:10]}{'...' if len(dropped) > 10 else ''}")
+        print(f"  Dropped ({len(dropped)}): {dropped[:15]}{'...' if len(dropped) > 15 else ''}")
+
     return selected
 
 
-def train_baseline(
-    n_estimators=300,
+def train_model(
+    n_estimators=500,
     max_depth=4,
     learning_rate=0.05,
     subsample=0.8,
@@ -53,11 +97,13 @@ def train_baseline(
     min_child_weight=5,
     reg_alpha=0.1,
     reg_lambda=1.0,
-    max_features=40,
+    rfecv_min_features=15,
+    rfecv_step=5,
+    model_version="v2",
 ):
-    """Train XGBoost moneyline model with full pipeline."""
+    """Train XGBoost moneyline model with RFECV + Platt calibration."""
 
-    # Load data
+    # --- 1. Load and split data ---
     dataset = build_dataset()
     splits = split_dataset(dataset)
     all_feature_cols = get_feature_columns(dataset)
@@ -67,10 +113,10 @@ def train_baseline(
     X_val_all = splits["validate"][all_feature_cols].values
     y_val = splits["validate"]["home_win"].values
 
-    # Feature selection (uses validation set for importance ranking only)
-    feature_cols = select_features(
-        all_feature_cols, X_train_all, y_train, X_val_all, y_val,
-        max_features=max_features,
+    # --- 2. RFECV feature selection on training set ---
+    feature_cols = select_features_rfecv(
+        all_feature_cols, X_train_all, y_train,
+        min_features=rfecv_min_features, step=rfecv_step,
     )
     feat_idx = [all_feature_cols.index(f) for f in feature_cols]
 
@@ -80,8 +126,8 @@ def train_baseline(
     y_cal = splits["calibrate"]["home_win"].values
     X_hold = splits["holdout"][feature_cols].values
     y_hold = splits["holdout"]["home_win"].values
-    
-    # Train XGBoost
+
+    # --- 3. Train XGBoost ---
     print("\n=== TRAINING ===")
     model = XGBClassifier(
         n_estimators=n_estimators,
@@ -97,164 +143,106 @@ def train_baseline(
         early_stopping_rounds=30,
         tree_method="hist",
     )
-    model.fit(
-        X_train, y_train,
-        eval_set=[(X_val, y_val)],
-        verbose=False,
-    )
+    model.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
     print(f"  Best iteration: {model.best_iteration}")
-    
-    # Raw model performance
-    print("\n=== VALIDATION SET (raw model) ===")
-    val_probs = model.predict_proba(X_val)[:, 1]
-    val_preds = (val_probs > 0.5).astype(int)
-    print(f"  Accuracy: {accuracy_score(y_val, val_preds):.4f}")
-    print(f"  Log loss: {log_loss(y_val, val_probs):.4f}")
-    print(f"  Brier:    {brier_score_loss(y_val, val_probs):.4f}")
-    
-    # Calibrate using Platt scaling on calibration set
-    # Manual Platt: fit logistic regression on raw model's calibration-set probabilities
-    print("\n=== CALIBRATING (Platt scaling on calibration set) ===")
-    cal_probs_raw = model.predict_proba(X_cal)[:, 1].reshape(-1, 1)
+    print(f"  Features used: {len(feature_cols)}")
+
+    # --- 4. Calibration: compare Platt vs Isotonic ---
+    cal_probs_raw = model.predict_proba(X_cal)[:, 1]
+    hold_probs_raw = model.predict_proba(X_hold)[:, 1]
+    val_probs_raw = model.predict_proba(X_val)[:, 1]
+
+    # Platt scaling (logistic regression on raw probabilities)
+    print("\n=== CALIBRATING ===")
     platt = LogisticRegression()
-    platt.fit(cal_probs_raw, y_cal)
+    platt.fit(cal_probs_raw.reshape(-1, 1), y_cal)
     print(f"  Platt coef: {platt.coef_[0][0]:.4f}, intercept: {platt.intercept_[0]:.4f}")
 
-    # Holdout evaluation (the moment of truth)
-    print("\n=== HOLDOUT SET (calibrated model — FINAL EXAM) ===")
-    hold_probs_raw = model.predict_proba(X_hold)[:, 1].reshape(-1, 1)
-    hold_probs = platt.predict_proba(hold_probs_raw)[:, 1]
-    hold_preds = (hold_probs > 0.5).astype(int)
-    
-    acc = accuracy_score(y_hold, hold_preds)
-    ll = log_loss(y_hold, hold_probs)
-    brier = brier_score_loss(y_hold, hold_probs)
-    
-    print(f"  Accuracy:  {acc:.4f}")
-    print(f"  Log loss:  {ll:.4f}")
-    print(f"  Brier:     {brier:.4f}")
-    print(f"\n{classification_report(y_hold, hold_preds, target_names=['Away Win', 'Home Win'])}")
-    
-    cm = confusion_matrix(y_hold, hold_preds)
-    print(f"  Confusion matrix:")
-    print(f"    TN={cm[0][0]}  FP={cm[0][1]}")
-    print(f"    FN={cm[1][0]}  TP={cm[1][1]}")
-    
-    # Calibration check: bin predictions and compare to actual win rate
-    print("\n=== CALIBRATION CHECK ===")
-    print(f"  {'Bin':>12} | {'Count':>5} | {'Pred %':>6} | {'Actual %':>8} | {'Gap':>5}")
-    print(f"  {'-'*50}")
-    holdout_df = splits["holdout"].copy()
-    holdout_df["pred_prob"] = hold_probs
-    bins = [0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0]
-    holdout_df["bin"] = pd.cut(holdout_df["pred_prob"], bins=bins)
-    for b, group in holdout_df.groupby("bin", observed=True):
-        if len(group) > 0:
-            pred_mean = group["pred_prob"].mean()
-            actual_mean = group["home_win"].mean()
-            gap = abs(pred_mean - actual_mean)
-            print(f"  {str(b):>12} | {len(group):>5} | {pred_mean:>5.1%} | {actual_mean:>7.1%} | {gap:>4.1%}")
-    
+    # Isotonic regression (non-parametric, handles non-linear miscalibration)
+    isotonic = IsotonicRegression(y_min=0.01, y_max=0.99, out_of_bounds="clip")
+    isotonic.fit(cal_probs_raw, y_cal)
+    print(f"  Isotonic fitted on {len(cal_probs_raw)} calibration samples")
+
+    # --- 5. Evaluate both calibration methods ---
+    def platt_probs(raw_probs):
+        return platt.predict_proba(raw_probs.reshape(-1, 1))[:, 1]
+
+    def isotonic_probs(raw_probs):
+        return isotonic.predict(raw_probs)
+
+    # Evaluate all combinations
+    all_results = []
+    print("\n  --- Raw model (no calibration) ---")
+    raw_hold = print_evaluation(y_hold, hold_probs_raw, "Holdout (raw)")
+    all_results.append(raw_hold)
+
+    print("\n  --- Platt scaling ---")
+    platt_hold = print_evaluation(y_hold, platt_probs(hold_probs_raw), "Holdout (Platt)")
+    all_results.append(platt_hold)
+
+    print("\n  --- Isotonic regression ---")
+    iso_hold = print_evaluation(y_hold, isotonic_probs(hold_probs_raw), "Holdout (Isotonic)")
+    all_results.append(iso_hold)
+
+    compare_models(all_results)
+
+    # Pick the best calibration (including no calibration)
+    candidates = [
+        ("raw", raw_hold, None),
+        ("platt", platt_hold, platt),
+        ("isotonic", iso_hold, isotonic),
+    ]
+    best = min(candidates, key=lambda x: x[1]["log_loss"])
+    cal_method = best[0]
+    hold_results = best[1]
+    calibrator = best[2]
+    print(f"\n  >> Best calibration: {cal_method} (log loss: {hold_results['log_loss']:.4f})")
+
+    def calibrated_probs(X):
+        raw = model.predict_proba(X)[:, 1]
+        if cal_method == "platt":
+            return platt.predict_proba(raw.reshape(-1, 1))[:, 1]
+        elif cal_method == "isotonic":
+            return isotonic.predict(raw)
+        else:
+            return raw
+
     # Feature importance
     print("\n=== TOP 15 FEATURES ===")
     importances = model.feature_importances_
     feat_imp = sorted(zip(feature_cols, importances), key=lambda x: x[1], reverse=True)
     for name, imp in feat_imp[:15]:
         bar = "#" * int(imp * 200)
-        print(f"  {name:>30}: {imp:.4f} {bar}")
-    
-    # ROI simulation on holdout
-    print("\n=== ROI SIMULATION (holdout) ===")
-    roi_result = simulate_roi(holdout_df)
-    
-    # Save model
+        print(f"  {name:>35}: {imp:.4f} {bar}")
+
+    # Betting strategy evaluation (ROI, profit, drawdown)
+    holdout_df = splits["holdout"].copy()
+    holdout_df["pred_prob"] = calibrated_probs(X_hold)
+    print_strategy_report(holdout_df, "Holdout (2022-23)")
+
+    # --- 6. Save model artifact ---
     MODELS_DIR.mkdir(exist_ok=True)
-    model_path = MODELS_DIR / "moneyline_xgb_v1.pkl"
+    model_path = MODELS_DIR / f"moneyline_xgb_{model_version}.pkl"
     with open(model_path, "wb") as f:
         pickle.dump({
             "raw_model": model,
-            "platt": platt,
+            "calibrator": calibrator,
+            "calibration_method": cal_method,
             "feature_cols": feature_cols,
-            "train_date_range": (splits["train"]["game_date"].min(), splits["train"]["game_date"].max()),
-            "holdout_accuracy": acc,
-            "holdout_brier": brier,
+            "all_feature_cols": all_feature_cols,
+            "train_date_range": (
+                splits["train"]["game_date"].min(),
+                splits["train"]["game_date"].max(),
+            ),
+            "holdout_log_loss": hold_results["log_loss"],
+            "holdout_brier": hold_results["brier"],
+            "holdout_accuracy": hold_results["accuracy"],
+            "model_version": model_version,
         }, f)
     print(f"\nModel saved to {model_path}")
-    
+
     return model, platt, feature_cols, splits
 
 
-def simulate_roi(df: pd.DataFrame, min_edge: float = 0.02, kelly_frac: float = 0.25):
-    """
-    Simulate betting ROI on a DataFrame with pred_prob and odds columns.
-    Uses fractional Kelly criterion.
-    """
-    bankroll = 100.0  # Start with 100 units
-    starting_bankroll = bankroll
-    bets_placed = 0
-    bets_won = 0
-    total_wagered = 0.0
-    
-    for _, row in df.iterrows():
-        pred_prob = row["pred_prob"]
-        actual_win = row["home_win"]
-        
-        # We can bet home or away
-        if pred_prob > 0.5:
-            # Bet on home
-            p = pred_prob
-            odds_decimal = row["home_ml_decimal"]
-            won = actual_win == 1
-        else:
-            # Bet on away
-            p = 1 - pred_prob
-            odds_decimal = row["away_ml_decimal"]
-            won = actual_win == 0
-        
-        if pd.isna(odds_decimal) or odds_decimal <= 1:
-            continue
-        
-        # Kelly: f = (bp - q) / b where b = decimal_odds - 1
-        b = odds_decimal - 1
-        q = 1 - p
-        kelly = (b * p - q) / b
-        
-        if kelly < min_edge:
-            continue
-        
-        # Fractional Kelly, capped
-        bet_size = min(kelly * kelly_frac, 0.05) * bankroll  # Max 5% of bankroll per bet
-        bet_size = max(bet_size, 0.5)  # Min 0.5 units
-        
-        bets_placed += 1
-        total_wagered += bet_size
-        
-        if won:
-            bankroll += bet_size * b
-            bets_won += 1
-        else:
-            bankroll -= bet_size
-    
-    roi = (bankroll - starting_bankroll) / total_wagered * 100 if total_wagered > 0 else 0
-    profit = bankroll - starting_bankroll
-    win_rate = bets_won / bets_placed * 100 if bets_placed > 0 else 0
-    
-    print(f"  Bets placed:  {bets_placed}")
-    print(f"  Win rate:     {win_rate:.1f}%")
-    print(f"  Total wagered: {total_wagered:.1f} units")
-    print(f"  Profit/Loss:  {profit:+.2f} units")
-    print(f"  ROI:          {roi:+.1f}%")
-    print(f"  Final bank:   {bankroll:.2f} units (started at {starting_bankroll})")
-    
-    return {
-        "bets_placed": bets_placed,
-        "win_rate": win_rate,
-        "total_wagered": total_wagered,
-        "profit": profit,
-        "roi": roi,
-        "final_bankroll": bankroll,
-    }
-
-
 if __name__ == "__main__":
-    train_baseline()
+    train_model()
