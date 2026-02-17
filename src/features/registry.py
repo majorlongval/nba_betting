@@ -33,6 +33,9 @@ def compute_all_features(
         situational,
         market_disagreement,
         pace_mismatch,
+        ats_performance,
+        trend,
+        opponent_adjusted,
     )
 
     result = games.copy()

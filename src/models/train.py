@@ -101,7 +101,7 @@ def train_model(
     gamma=2.750816,
     rfecv_min_features=15,
     rfecv_step=5,
-    model_version="v3",
+    model_version="v4",
 ):
     """Train XGBoost moneyline model with RFECV + Platt calibration."""
 
