@@ -52,11 +52,12 @@ def select_features_rfecv(feature_cols, X_train, y_train, n_splits=4,
     print(f"  Step: {step}, min features: {min_features}")
 
     # Base estimator — fixed n_estimators (no early stopping in CV)
+    # Uses tuned hyperparams from Optuna (v3)
     estimator = XGBClassifier(
-        n_estimators=200, max_depth=4, learning_rate=0.05,
-        subsample=0.8, colsample_bytree=0.8, min_child_weight=5,
-        reg_alpha=0.1, reg_lambda=1.0, random_state=RANDOM_SEED,
-        tree_method="hist", verbosity=0,
+        n_estimators=200, max_depth=3, learning_rate=0.119599,
+        subsample=0.728709, colsample_bytree=0.864169, min_child_weight=9,
+        reg_alpha=0.000483, reg_lambda=0.000001, gamma=2.750816,
+        random_state=RANDOM_SEED, tree_method="hist", verbosity=0,
     )
 
     cv = TimeSeriesSplit(n_splits=n_splits)
@@ -89,17 +90,18 @@ def select_features_rfecv(feature_cols, X_train, y_train, n_splits=4,
 
 
 def train_model(
-    n_estimators=500,
-    max_depth=4,
-    learning_rate=0.05,
-    subsample=0.8,
-    colsample_bytree=0.8,
-    min_child_weight=5,
-    reg_alpha=0.1,
-    reg_lambda=1.0,
+    n_estimators=1000,
+    max_depth=3,
+    learning_rate=0.119599,
+    subsample=0.728709,
+    colsample_bytree=0.864169,
+    min_child_weight=9,
+    reg_alpha=0.000483,
+    reg_lambda=0.000001,
+    gamma=2.750816,
     rfecv_min_features=15,
     rfecv_step=5,
-    model_version="v2",
+    model_version="v3",
 ):
     """Train XGBoost moneyline model with RFECV + Platt calibration."""
 
@@ -138,6 +140,7 @@ def train_model(
         min_child_weight=min_child_weight,
         reg_alpha=reg_alpha,
         reg_lambda=reg_lambda,
+        gamma=gamma,
         random_state=RANDOM_SEED,
         eval_metric="logloss",
         early_stopping_rounds=30,
