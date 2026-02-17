@@ -21,6 +21,29 @@ from src.config import RANDOM_SEED, MODELS_DIR, DATA_DIR
 from src.data.loader import build_dataset, split_dataset, get_feature_columns
 
 
+def select_features(feature_cols, X_train, y_train, X_val, y_val, max_features=40):
+    """Select top features by importance from a quick XGBoost run."""
+    print(f"\n=== FEATURE SELECTION ({len(feature_cols)} -> top {max_features}) ===")
+    selector = XGBClassifier(
+        n_estimators=300, max_depth=4, learning_rate=0.05,
+        subsample=0.8, colsample_bytree=0.8, min_child_weight=5,
+        reg_alpha=0.1, reg_lambda=1.0, random_state=RANDOM_SEED,
+        eval_metric="logloss", early_stopping_rounds=30, tree_method="hist",
+    )
+    selector.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
+
+    feat_imp = sorted(
+        zip(feature_cols, selector.feature_importances_),
+        key=lambda x: x[1], reverse=True,
+    )
+    selected = [f for f, _ in feat_imp[:max_features]]
+    dropped = [f for f, imp in feat_imp[max_features:] if imp > 0]
+    print(f"  Kept {len(selected)} features, dropped {len(dropped)} with nonzero importance")
+    if dropped:
+        print(f"  Dropped (nonzero): {dropped[:10]}{'...' if len(dropped) > 10 else ''}")
+    return selected
+
+
 def train_baseline(
     n_estimators=300,
     max_depth=4,
@@ -30,18 +53,29 @@ def train_baseline(
     min_child_weight=5,
     reg_alpha=0.1,
     reg_lambda=1.0,
+    max_features=40,
 ):
     """Train XGBoost moneyline model with full pipeline."""
-    
+
     # Load data
     dataset = build_dataset()
     splits = split_dataset(dataset)
-    feature_cols = get_feature_columns(dataset)
-    
-    X_train = splits["train"][feature_cols].values
+    all_feature_cols = get_feature_columns(dataset)
+
+    X_train_all = splits["train"][all_feature_cols].values
     y_train = splits["train"]["home_win"].values
-    X_val = splits["validate"][feature_cols].values
+    X_val_all = splits["validate"][all_feature_cols].values
     y_val = splits["validate"]["home_win"].values
+
+    # Feature selection (uses validation set for importance ranking only)
+    feature_cols = select_features(
+        all_feature_cols, X_train_all, y_train, X_val_all, y_val,
+        max_features=max_features,
+    )
+    feat_idx = [all_feature_cols.index(f) for f in feature_cols]
+
+    X_train = X_train_all[:, feat_idx]
+    X_val = X_val_all[:, feat_idx]
     X_cal = splits["calibrate"][feature_cols].values
     y_cal = splits["calibrate"]["home_win"].values
     X_hold = splits["holdout"][feature_cols].values
@@ -61,7 +95,7 @@ def train_baseline(
         random_state=RANDOM_SEED,
         eval_metric="logloss",
         early_stopping_rounds=30,
-        # use_label_encoder deprecated in newer xgboost
+        tree_method="hist",
     )
     model.fit(
         X_train, y_train,
