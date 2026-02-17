@@ -1,7 +1,7 @@
 # NBA Betting Model — Development Plan
 
 **Last updated**: 2026-02-17
-**Status**: Phase 3 complete. v2 model profitable (+8.1% ROI best config). Phase 4 next.
+**Status**: Phase 4a complete. v3 model (Optuna-tuned) — 0.6361 log loss, +8.4% ROI. Step 4b next.
 
 ---
 
@@ -51,19 +51,19 @@
 
 ### Phase 4: Improve Model
 
-#### Step 4a: Hyperparameter Tuning (NEXT)
-- [ ] Install optuna: `_venv/bin/pip install optuna`
-- [ ] Bayesian optimization over XGBoost hyperparams on validation set
-- [ ] Objective: minimize log loss (use RFECV-selected 15 features, fixed)
-- [ ] ~100 trials, save best params to config or model artifact
-- [ ] Retrain with best params, compare holdout results to v2 baseline
-- [ ] **Commit after this step**
+#### Step 4a: Hyperparameter Tuning ✓
+- [x] Install optuna, `src/models/tune.py` — Bayesian optimization, 100 trials
+- [x] Objective: validation log loss with 15 RFECV features fixed
+- [x] Best params: max_depth=3, lr=0.12, gamma=2.75, min_child_weight=9, subsample=0.73
+- [x] v3 holdout: **0.6361 log loss** (v2: 0.6393), **0.2224 Brier** (v2: 0.2239), **64.2% acc**
+- [x] Best ROI: +8.4% (f=0.10, edge>1%, 186 bets). All configs profitable.
+- [x] Key insight: model wants to be simpler (depth 3 > depth 4, heavy gamma pruning)
 
-#### Step 4b: More Sub-Agents
+#### Step 4b: More Sub-Agents (NEXT)
 - [ ] Pace mismatch agent exists but was dropped — need smarter features
 - [ ] Ideas: underdog value detector, travel fatigue, regression-to-mean indicators
 - [ ] Key principle: only useful if RFECV keeps it (adds info market doesn't price)
-- [ ] After adding: re-run full pipeline, compare to v2
+- [ ] After adding: re-run full pipeline, compare to v3 baseline
 - [ ] **Commit after each new agent**
 
 #### Step 4c: Ensemble / Stacking
