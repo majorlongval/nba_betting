@@ -1,7 +1,7 @@
 # NBA Betting Model — Development Plan
 
 **Last updated**: 2026-02-17
-**Status**: Phase 4c complete. Ensemble experiment: XGBoost still best. Moving to Phase 5.
+**Status**: Phase 4d complete. Extended holdout shows model doesn't generalize across data sources. Step 4e next: vig robustness.
 
 ---
 
@@ -76,10 +76,25 @@
 - [x] **Result: no gain from ensembling**. Models learn same patterns from same features.
 - [x] XGBoost v4 remains the best model. Saved ensemble artifact to `ensemble_v1.pkl`.
 
-#### Step 4d: Extend Holdout Data (NEXT)
-- [ ] Scrape/find moneyline odds for 2023-2026 seasons
-- [ ] Extend holdout period to validate on more data (currently only 664 games)
-- [ ] Re-evaluate v4 model on extended holdout — is +27.3% ROI real or noise?
+#### Step 4d: Extend Holdout Data ✓
+- [x] Integrated oddsportal 2024-25 season (437 games) + dual_sided gap bridge
+- [x] Built `src/data/extend_holdout.py` — merges 3 data sources
+- [x] v3 model on extended holdout: 0.6267 log loss (good), **-9.5% ROI** (bad)
+  - 4 of 15 features zeroed out (spread-dependent) — unfair test
+- [x] Retrained v5 (no-spread, 10 features) for fair comparison:
+  - Original holdout: 0.6378 log loss, **+10.5% ROI** ← works
+  - Extended holdout: **0.5731 log loss** (better!), **-27.0% ROI** ← fails
+  - Model probabilities are well-calibrated, but betting finds false edges
+- [x] **Root cause**: likely vig structure mismatch between data sources
+  - oddsData (training/original holdout) and oddsportal (extended) have different odds
+  - Model identifies "edges" that are artifacts of the data source, not real edges
+- [x] **Conclusion**: need same-source data to validate properly, OR make model robust to vig differences
+
+#### Step 4e: Investigate Vig Robustness (NEXT)
+- [ ] Compare odds distributions between oddsData and oddsportal
+- [ ] Try model that uses odds-free features only (rolling stats + sub-agents)
+- [ ] Or: normalize odds features to remove vig before training
+- [ ] Goal: determine if model has real signal beyond "agree with the market"
 
 ---
 
