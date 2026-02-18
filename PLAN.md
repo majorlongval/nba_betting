@@ -1,7 +1,7 @@
 # NBA Betting Model — Development Plan
 
 **Last updated**: 2026-02-17
-**Status**: Phase 4e complete. Model is an underdog bettor with odds-specific artifacts. Step 4f: odds-free model to find real signal.
+**Status**: Phase 4f complete. Odds-free model proves no signal beyond market. Project needs new direction.
 
 ---
 
@@ -99,21 +99,36 @@
 - [x] Edge detection correlates 2x more with odds extremity on extended data
 - [x] **Root cause**: learned odds-specific patterns that don't transfer across distributions
 
-#### Step 4f: Odds-Free Model (NEXT)
-- [ ] Train model using ONLY rolling stats + sub-agent features (no market odds)
-- [ ] Test if there's predictive signal beyond "agree with the market"
-- [ ] If yes: use signal with actual Mise-o-jeu odds for edge detection
-- [ ] If no: fundamental approach needs rethinking
+#### Step 4f: Odds-Free Model ✓
+- [x] Trained 10-feature model using ONLY rolling stats + sub-agent features (no odds)
+- [x] Market baseline (just pick the favorite) beats the model on every metric:
+  - Original: market 0.6390 log loss vs model 0.6527
+  - Extended: market 0.5618 log loss vs model 0.6439
+- [x] **CONCLUSION: non-market features add ZERO predictive value**
+- [x] The market already prices in everything our rolling stats capture
+- [x] Previous profitability came from odds-interaction artifacts, not real signal
+
+### Phase 4 — Key Takeaway
+The current feature set (rolling team stats, schedule, ATS, momentum, etc.) cannot beat
+the market. These are "table stakes" features that every bettor and model already knows.
+To find real edges, we need fundamentally different information:
+1. **Real-time lineup/injury data** — odds set hours before game, lineups announced 30 min before
+2. **Player-level matchup data** — specific player A vs defender B
+3. **Market microstructure** — line movement, sharp money, public vs sharp betting %
+4. **Live/in-game data** — first quarter results predicting game outcome (live betting)
+5. **Cross-market arbitrage** — Mise-o-jeu vs Pinnacle pricing differences
 
 ---
 
 ## Planned
 
-### Phase 5: Production Pipeline
-- [ ] Mise-o-jeu screenshot parser (OCR odds extraction)
-- [ ] End-to-end: screenshot -> odds -> model -> strategy -> sized picks
-- [ ] Scrape 2023-2026 moneyline odds to extend holdout period
-- [ ] Optimal strategy params from Phase 3 sweep baked into production config
+### Phase 5: New Edge Sources (requires project pivot)
+Possible directions (not yet started):
+- [ ] **Injury/lineup edge**: scrape injury reports + starting lineups → predict impact on win prob
+- [ ] **Line movement**: track odds changes from open to close → detect sharp money
+- [ ] **Mise-o-jeu inefficiency**: compare Mise-o-jeu odds to sharp books (Pinnacle) → bet when Mise-o-jeu is slow to adjust
+- [ ] **Live betting**: use 1st quarter performance to predict game outcome (in-game model)
+- [ ] **Screenshot parser**: Mise-o-jeu OCR → extract odds → compare to model/sharp books
 
 ---
 
