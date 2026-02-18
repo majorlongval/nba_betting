@@ -1,7 +1,7 @@
 # NBA Betting Model — Development Plan
 
 **Last updated**: 2026-02-17
-**Status**: Phase 4d complete. Extended holdout shows model doesn't generalize across data sources. Step 4e next: vig robustness.
+**Status**: Phase 4e complete. Model is an underdog bettor with odds-specific artifacts. Step 4f: odds-free model to find real signal.
 
 ---
 
@@ -90,11 +90,20 @@
   - Model identifies "edges" that are artifacts of the data source, not real edges
 - [x] **Conclusion**: need same-source data to validate properly, OR make model robust to vig differences
 
-#### Step 4e: Investigate Vig Robustness (NEXT)
-- [ ] Compare odds distributions between oddsData and oddsportal
-- [ ] Try model that uses odds-free features only (rolling stats + sub-agents)
-- [ ] Or: normalize odds features to remove vig before training
-- [ ] Goal: determine if model has real signal beyond "agree with the market"
+#### Step 4e: Investigate Vig Robustness ✓
+- [x] Compared odds distributions: oddsportal has wider spread (std 1.51 vs 0.79)
+- [x] Vig difference is small (+0.83%) and NOT the primary cause
+- [x] Model is fundamentally an underdog bettor (avg 38% pred prob, avg 3.8x odds)
+- [x] +34% ROI on longshots in original holdout was likely noise (149 bets)
+- [x] On extended holdout: 40-50% pred range is 11.5% overconfident
+- [x] Edge detection correlates 2x more with odds extremity on extended data
+- [x] **Root cause**: learned odds-specific patterns that don't transfer across distributions
+
+#### Step 4f: Odds-Free Model (NEXT)
+- [ ] Train model using ONLY rolling stats + sub-agent features (no market odds)
+- [ ] Test if there's predictive signal beyond "agree with the market"
+- [ ] If yes: use signal with actual Mise-o-jeu odds for edge detection
+- [ ] If no: fundamental approach needs rethinking
 
 ---
 
