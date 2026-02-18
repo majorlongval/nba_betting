@@ -1,7 +1,7 @@
 # NBA Betting Model — Development Plan
 
 **Last updated**: 2026-02-17
-**Status**: Phase 4f complete. Odds-free model proves no signal beyond market. Project needs new direction.
+**Status**: Phase 4 complete. Pivoting to Phase 5: Spread Distribution Model for alt line exploitation.
 
 ---
 
@@ -122,13 +122,42 @@ To find real edges, we need fundamentally different information:
 
 ## Planned
 
-### Phase 5: New Edge Sources (requires project pivot)
-Possible directions (not yet started):
-- [ ] **Injury/lineup edge**: scrape injury reports + starting lineups → predict impact on win prob
-- [ ] **Line movement**: track odds changes from open to close → detect sharp money
-- [ ] **Mise-o-jeu inefficiency**: compare Mise-o-jeu odds to sharp books (Pinnacle) → bet when Mise-o-jeu is slow to adjust
-- [ ] **Live betting**: use 1st quarter performance to predict game outcome (in-game model)
-- [ ] **Screenshot parser**: Mise-o-jeu OCR → extract odds → compare to model/sharp books
+### Phase 5: Spread Distribution Model for Alt Line Exploitation ← ACTIVE
+
+**Why this approach**:
+- Main moneyline market is efficient — rolling stats add zero value beyond odds (Phase 4f)
+- Alt lines are LESS efficiently priced: less sharp action, wider margins, slower updates
+- If we predict the DISTRIBUTION of margins (not just "who wins"), we can identify mispriced alt lines
+- Example: model says 60% chance game decided by 7+ → alt line -6.5 at +110 (implied 47.6%) → edge 12.4%
+- User has access to alt lines on Mise-o-jeu
+- Don't need historical alt line data — just need a good margin distribution model
+
+**Approach — Spread Distribution Predictor**:
+1. Train a model to predict margin of victory DISTRIBUTION (not just mean)
+   - Use quantile regression or distributional model (e.g., XGBoost with quantile loss)
+   - Or: predict mean + std of margin, assume normal distribution
+   - Training data: oddsData.csv has 18K+ games with actual scores + spreads
+2. For any game, output: P(margin > X) for various X values (-10, -7, -5, -3, -1, +1, +3, +5, +7, +10)
+3. This gives probability for EACH alt line threshold
+4. Compare to alt line odds → find edges → Kelly sizing
+
+**Steps**:
+- [ ] Step 5a: Build margin distribution model (quantile XGBoost or Gaussian output)
+- [ ] Step 5b: Backtest on holdout — for each game, compute P(margin > spread) vs actual spread odds
+- [ ] Step 5c: Evaluate if model finds edges at various alt line thresholds
+- [ ] Step 5d: Build Mise-o-jeu integration — user inputs alt line + odds → model outputs bet recommendation
+- [ ] Step 5e: Screenshot parser for Mise-o-jeu (OCR alt lines)
+
+**Key insight from legacy code**:
+- OpenClaw had a "spread→brain" cascade: predict margin first, then use predicted margin to predict moneyline
+- The cascade approach can work HERE because alt lines are a spread product, not a moneyline product
+- Legacy files: `archive/train_spread_brain.py`, `experiments/exp15_ensemble_spread.py`
+
+**Other future edge sources** (not yet started):
+- [ ] Injury/lineup edge: scrape injury reports → predict impact on margin
+- [ ] Line movement: track odds changes → detect sharp money
+- [ ] Referee assignments: NBA.com ref data → historical ref tendencies
+- [ ] Star fatigue: NBA API player minutes → fatigue index
 
 ---
 
