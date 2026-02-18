@@ -1,0 +1,130 @@
+#### /nba/teams/MIA/miami-heat/
+
+ Player
+
+ Position
+
+ Updated
+
+ Injury
+
+ Injury Status
+
+[P. Larsson](/nba/players/3177920/pelle-larsson/)[Pelle Larsson](/nba/players/3177920/pelle-larsson/)
+ SF
+
+ Sun, Feb 8
+
+ Elbow
+ Expected to be out until at least Feb 9
+[T. Herro](/nba/players/3042352/tyler-herro/)[Tyler Herro](/nba/players/3042352/tyler-herro/)
+ PG
+
+ Thu, Feb 5
+
+ Ribs
+ Expected to be out until at least Feb 9
+[T. Rozier](/nba/players/2104417/terry-rozier/)[Terry Rozier](/nba/players/2104417/terry-rozier/)
+ SG
+
+ Sun, Dec 14
+
+ Not Injury Related
+ Expected to be out until at least Feb 20
+
+#### /nba/teams/WAS/washington-wizards/
+
+ Player
+
+ Position
+
+ Updated
+
+ Injury
+
+ Injury Status
+
+[T. Johnson](/nba/players/29559402/tre-johnson/)[Tre Johnson](/nba/players/29559402/tre-johnson/)
+ SG
+
+ Sun, Feb 8
+
+ Ankle
+ Expected to be out until at least Feb 11
+[A. Gill](/nba/players/1904976/anthony-gill/)[Anthony Gill](/nba/players/1904976/anthony-gill/)
+ PF
+
+ Sun, Feb 8
+
+ Hand
+ Game Time Decision
+[T. Vukcevic](/nba/players/29118351/tristan-vukcevic/)[Tristan Vukcevic](/nba/players/29118351/tristan-vukcevic/)
+ PF
+
+ Sun, Feb 8
+
+ Knee
+ Game Time Decision
+[A. Sarr](/nba/players/29275372/alex-sarr/)[Alex Sarr](/nba/players/29275372/alex-sarr/)
+ C
+
+ Sat, Feb 7
+
+ Ankle
+ Game Time Decision
+[K. George](/nba/players/29232627/kyshawn-george/)[Kyshawn George](/nba/players/29232627/kyshawn-george/)
+ SF
+
+ Sat, Feb 7
+
+ Knee
+ Game Time Decision
+[B. Coulibaly](/nba/players/29113033/bilal-coulibaly/)[Bilal Coulibaly](/nba/players/29113033/bilal-coulibaly/)
+ SF
+
+ Sat, Feb 7
+
+ Back
+ Game Time Decision
+[J. Hardy](/nba/players/26819214/jaden-hardy/)[Jaden Hardy](/nba/players/26819214/jaden-hardy/)
+ SG
+
+ Wed, Feb 4
+
+ Not Injury Related
+ Game Time Decision
+[A. Davis](/nba/players/1992786/anthony-davis/)[Anthony Davis](/nba/players/1992786/anthony-davis/)
+ C
+
+ Wed, Feb 4
+
+ Finger
+ Expected to be out until at least Mar 2
+[D. Russell](/nba/players/2152730/dangelo-russell/)[D'Angelo Russell](/nba/players/2152730/dangelo-russell/)
+ PG
+
+ Tue, Feb 3
+
+ Illness
+ Game Time Decision
+[C. Whitmore](/nba/players/28952054/cam-whitmore/)[Cam Whitmore](/nba/players/28952054/cam-whitmore/)
+ SG
+
+ Sat, Jan 17
+
+ Shoulder
+ Out for the season
+[T. Young](/nba/players/2938032/trae-young/)[Trae Young](/nba/players/2938032/trae-young/)
+ PG
+
+ Fri, Jan 16
+
+ Knee
+ Expected to be out until at least Feb 19
+[D. Exum](/nba/players/2135530/dante-exum/)[Dante Exum](/nba/players/2135530/dante-exum/)
+ SG
+
+ Thu, Nov 20
+
+ Knee
+ Out for the season

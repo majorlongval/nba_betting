@@ -16,12 +16,8 @@ build/
 # Model artifacts (track separately or use git-lfs)
 *.pkl
 
-# Data files (too large for git)
-data/*.csv
-data/*.parquet
-data/*.json
-data/*.txt
-data/miseojeu/
+# Data files — tracked in git for portability
+# (all files are under 100MB, safe for GitHub)
 
 # Logs
 logs/
