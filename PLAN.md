@@ -1,7 +1,7 @@
 # NBA Betting Model — Development Plan
 
 **Last updated**: 2026-02-18
-**Status**: Phase 5 complete. Rolling stats + market odds cannot beat the market on moneylines OR alt lines. **Next direction: replace raw rolling stats with advanced efficiency metrics** (ORTG, DRTG, Four Factors, pace-adjusted stats) computed from `dual_sided_2014_2025.csv` box scores, then test if they add signal beyond the market.
+**Status**: Phase 6 complete. ORTG/DRTG/Four Factors add ZERO signal — market prices everything in. **Next direction: deep research on what profitable NBA betting models actually use, then implement.**
 
 ---
 
@@ -172,43 +172,47 @@ To find real edges, we need fundamentally different information (same conclusion
 
 ---
 
-## Phase 6: Advanced Efficiency Metrics ← NEXT
+## Phase 6: Advanced Efficiency Metrics ✓ COMPLETE
 
-### Motivation
-Current rolling features (`pts_for`, `pts_against`, `margin`, `win`, `total_pts`) are the most basic possible stats. Research shows that **pace-adjusted efficiency metrics** are better predictors of future team performance because they remove noise from game pace and opponent quality:
+### Results (2026-02-18)
 
-- **ORTG** (Offensive Rating): points scored per 100 possessions — better than raw PPG
-- **DRTG** (Defensive Rating): points allowed per 100 possessions — better than raw pts against
-- **Net Rating (NRtg)**: ORTG - DRTG — better than raw margin
-- **Four Factors** (Dean Oliver): eFG%, TOV%, OREB%, FT Rate — directly explain wins
-- **Pace**: possessions per 48 min — needed to adjust all efficiency stats
-- **TS%** (True Shooting): accounts for 3-pointers and FTs
-- **Opponent-adjusted metrics**: a team's ORTG vs opponent's avg DRTG
+| Model | Accuracy | Log Loss | Brier |
+|-------|----------|----------|-------|
+| Market baseline | 63.7% | 0.6392 | 0.2231 |
+| Efficiency only (odds-free) | 57.8% | 0.7187 | 0.2563 |
+| Efficiency + market odds | 60.2% | 0.6922 | 0.2448 |
+| **v4 reference** | **64.3%** | **0.6362** | — |
 
-### Data available
-`data/dual_sided_2014_2025.csv` — 13,500+ games with box scores (FGA, FTA, FGM, 3PM, REB, etc.).
-`data/oddsData.csv` — 18,600 games with scores + odds (2007-2023). Scores-only → can compute pace from scores + possessions if we have FGA/FTA.
+**CONCLUSION: ORTG, DRTG, NRtg, eFG%, Four Factors, TS%, pace — all add ZERO signal.** Both models are worse than just using market implied probability. The combined model (efficiency + odds) is worse than v4 which uses raw rolling stats + odds. The market prices advanced efficiency metrics perfectly.
+
+### New files added
+- `src/features/efficiency.py` — computes ORTG/DRTG/NRtg/Four Factors from `dual_sided_2014_2025.csv`, rolling 5/10-game averages with leakage prevention. Join key: game_date + home_team + away_team (abbrev).
+- `src/models/train_efficiency.py` — trains odds-free and combined models, compares to market baseline and v4.
+
+### Established pattern (Phases 1–6)
+Every feature computable from historical box scores is already priced into the spread/moneyline:
+- Raw rolling stats (PPG, margin, win rate) — Phase 4f
+- Sub-agents (ATS, situational, momentum, pace) — Phase 4b
+- Advanced efficiency (ORTG, DRTG, Four Factors) — Phase 6
+
+**To beat the market, we need information the market didn't have when it set the odds.**
+
+---
+
+## Phase 7: Deep Research + New Direction ← NEXT
+
+### Why
+Six phases of experimentation have confirmed: anything derivable from past box scores is priced in. We need to know what *actually works* in profitable NBA betting models before building more.
 
 ### Plan
-- **Step 6a**: Audit `dual_sided_2014_2025.csv` — list exact columns available, date range, team name format
-- **Step 6b**: Compute advanced metrics from box scores:
-  - Possessions = FGA + 0.44×FTA - OREB + TOV (per team per game)
-  - ORTG = 100 × PTS / Possessions
-  - DRTG = 100 × OppPTS / OppPossessions
-  - NRtg = ORTG - DRTG
-  - eFG% = (FGM + 0.5×3PM) / FGA
-  - Four Factors: eFG%, TOV%, OREB%, FT/FGA
-- **Step 6c**: Build rolling versions (5-game, 10-game) with `.shift(1)` leakage prevention
-- **Step 6d**: Merge with odds data (overlap is 2014-2023 ~9 years), join on date+team
-- **Step 6e**: Train odds-free model using ONLY these advanced metrics → test if >50% accuracy
-- **Step 6f**: Train combined model (advanced metrics + market odds) → test if beats current v4 model
+- **Step 7a**: Deep research — search academic papers, betting forums (Pinnacle blog, ZCode, Betfair), quant sports betting communities for what features profitable NBA models use
+- **Step 7b**: Implement the most promising idea that fits our data
 
-### Key question
-Do advanced efficiency metrics (ORTG/DRTG/Four Factors) add signal beyond what the spread already captures? Phase 4f showed raw stats don't — but efficiency metrics may be less perfectly priced by the market, especially for teams with unusual pace or four-factor profiles.
-
-### Legacy note
-- `agents/agent_pace.py` computed pace as `FGA + 0.44×FTA - OREB + TOV` — same formula, can reuse
-- `data/dual_sided_2014_2025.csv` has no odds, but can be joined with `oddsData.csv` on date+team
+### Candidate directions (from earlier analysis)
+1. **Injury/lineup gap** — lines set 24-48h before tip, lineups announced 30 min before. Player impact model: "star out → expected margin shifts by X pts." NBA API has historical DNP data. `services/nba_service.py` is a clean starting point.
+2. **Mise-o-jeu structural bias** — Quebec provincial book, moves lines slower than Pinnacle. Compare their prices to sharp books → find systematic mispricings.
+3. **Line movement** — track opening vs closing line. Sharp money moves lines. "Reverse line movement" (public on one side, line moves other way) is a known signal.
+4. **Opponent-specific matchup model** — not just team A vs team B averages, but how team A's specific strengths exploit team B's specific weaknesses (e.g., pace-on-pace, perimeter defense vs 3PT heavy offense).
 
 ---
 
@@ -235,6 +239,8 @@ Do advanced efficiency metrics (ORTG/DRTG/Four Factors) add signal beyond what t
 | `src/models/evaluate.py` | Model quality metrics | **NEW** |
 | `src/betting/kelly.py` | Kelly sizing math | Stable |
 | `src/betting/strategy.py` | Betting strategy backtesting | **NEW** |
+| `src/features/efficiency.py` | ORTG/DRTG/Four Factors from box scores | Phase 6 |
+| `src/models/train_efficiency.py` | Phase 6 training script | Phase 6 |
 
 ---
 
@@ -250,3 +256,6 @@ Do advanced efficiency metrics (ORTG/DRTG/Four Factors) add signal beyond what t
 | 2026-02-17 | RFECV selected 15 features | 15 generalizes better than 40 or 88; sub-agent features survive |
 | 2026-02-17 | Conservative Kelly (f=0.1, edge>3%) is optimal | First profitable config: +2.6% ROI, 264 bets, Sharpe 0.44 |
 | 2026-02-17 | Model finds edges at high selectivity | Edge>7%: +15% ROI on 55 bets; the signal is real but noisy |
+| 2026-02-18 | Using market odds as features is valid | If profitable on holdout with market odds, that's real — it's public info available at bet time |
+| 2026-02-18 | Phase 6 efficiency metrics add no value | ORTG/DRTG/Four Factors — all priced in. Pattern confirmed: market prices everything from box scores. |
+| 2026-02-18 | Python env: use /opt/homebrew/bin/python3 | System is Apple Silicon (arm64). `/usr/local/bin/python3.12` is Rosetta x86_64 — XGBoost fails. Always use `/opt/homebrew/bin/python3` to create venv. |
