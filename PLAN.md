@@ -1,7 +1,7 @@
 # NBA Betting Model — Development Plan
 
-**Last updated**: 2026-02-17
-**Status**: Phase 4 complete. Pivoting to Phase 5: Spread Distribution Model for alt line exploitation.
+**Last updated**: 2026-02-18
+**Status**: Phase 5 complete. Rolling stats + market odds cannot beat the market on moneylines OR alt lines. **Next direction: replace raw rolling stats with advanced efficiency metrics** (ORTG, DRTG, Four Factors, pace-adjusted stats) computed from `dual_sided_2014_2025.csv` box scores, then test if they add signal beyond the market.
 
 ---
 
@@ -142,18 +142,77 @@ To find real edges, we need fundamentally different information:
 4. Compare to alt line odds → find edges → Kelly sizing
 
 **Steps**:
-- [ ] Step 5a: Build margin distribution model (quantile XGBoost or Gaussian output)
-- [ ] Step 5b: Backtest on holdout — for each game, compute P(margin > spread) vs actual spread odds
-- [ ] Step 5c: Evaluate if model finds edges at various alt line thresholds
-- [ ] Step 5d: Build Mise-o-jeu integration — user inputs alt line + odds → model outputs bet recommendation
-- [ ] Step 5e: Screenshot parser for Mise-o-jeu (OCR alt lines)
+- [x] Step 5a: Build margin distribution model (`src/models/train_margin_dist.py`)
+  - XGBoost regressor + Gaussian wrapper (N(model_pred, 13.85 pts))
+  - Holdout RMSE 12.62 vs market RMSE 12.57 — **essentially tied**
+  - Model predicts ~same as spread (0.94 correlation with market line)
+  - Alt line simulation: 63-84% correct direction — but mostly just agreeing with favorites
+- [x] Step 5b/5c: Alt line backtest (`src/models/backtest_alt_lines.py`)
+  - Compared model P(margin > X) vs market P(margin > X) at 15 thresholds
+  - Mean edge: -0.002 to -0.004 (near zero, centered at zero)
+  - Combined strategy: **negative ROI at all min-edge settings (-10% to -16%)**
+  - Calibration inverted at extreme thresholds — edges are noise, not signal
+  - **CONCLUSION: rolling stats + sub-agents add ZERO information beyond the spread line**
+- [ ] Step 5d: DEPRIORITIZED — no edge to exploit with current features
+- [ ] Step 5e: DEPRIORITIZED
+
+### Phase 5 — Key Takeaway
+**The spread is already the best predictor of margin.** Our model essentially learns the spread from the rolling stats + moneyline odds. No exploitable alt-line edge exists with public box score data.
+
+To find real edges, we need fundamentally different information (same conclusion as Phase 4 for moneylines):
+1. **Injury/lineup data** — NBA lineups announced 30 min before tip-off, well after odds are set
+2. **Player-level impact models** — how much does missing player X change expected margin?
+3. **Historical alt line odds** — scrape Mise-o-jeu alt line history to find structural biases
+4. **Market microstructure** — line movement, sharp money detection
 
 **Key insight from legacy code**:
 - OpenClaw had a "spread→brain" cascade: predict margin first, then use predicted margin to predict moneyline
 - The cascade approach can work HERE because alt lines are a spread product, not a moneyline product
 - Legacy files: `archive/train_spread_brain.py`, `experiments/exp15_ensemble_spread.py`
 
-**Other future edge sources** (not yet started):
+---
+
+## Phase 6: Advanced Efficiency Metrics ← NEXT
+
+### Motivation
+Current rolling features (`pts_for`, `pts_against`, `margin`, `win`, `total_pts`) are the most basic possible stats. Research shows that **pace-adjusted efficiency metrics** are better predictors of future team performance because they remove noise from game pace and opponent quality:
+
+- **ORTG** (Offensive Rating): points scored per 100 possessions — better than raw PPG
+- **DRTG** (Defensive Rating): points allowed per 100 possessions — better than raw pts against
+- **Net Rating (NRtg)**: ORTG - DRTG — better than raw margin
+- **Four Factors** (Dean Oliver): eFG%, TOV%, OREB%, FT Rate — directly explain wins
+- **Pace**: possessions per 48 min — needed to adjust all efficiency stats
+- **TS%** (True Shooting): accounts for 3-pointers and FTs
+- **Opponent-adjusted metrics**: a team's ORTG vs opponent's avg DRTG
+
+### Data available
+`data/dual_sided_2014_2025.csv` — 13,500+ games with box scores (FGA, FTA, FGM, 3PM, REB, etc.).
+`data/oddsData.csv` — 18,600 games with scores + odds (2007-2023). Scores-only → can compute pace from scores + possessions if we have FGA/FTA.
+
+### Plan
+- **Step 6a**: Audit `dual_sided_2014_2025.csv` — list exact columns available, date range, team name format
+- **Step 6b**: Compute advanced metrics from box scores:
+  - Possessions = FGA + 0.44×FTA - OREB + TOV (per team per game)
+  - ORTG = 100 × PTS / Possessions
+  - DRTG = 100 × OppPTS / OppPossessions
+  - NRtg = ORTG - DRTG
+  - eFG% = (FGM + 0.5×3PM) / FGA
+  - Four Factors: eFG%, TOV%, OREB%, FT/FGA
+- **Step 6c**: Build rolling versions (5-game, 10-game) with `.shift(1)` leakage prevention
+- **Step 6d**: Merge with odds data (overlap is 2014-2023 ~9 years), join on date+team
+- **Step 6e**: Train odds-free model using ONLY these advanced metrics → test if >50% accuracy
+- **Step 6f**: Train combined model (advanced metrics + market odds) → test if beats current v4 model
+
+### Key question
+Do advanced efficiency metrics (ORTG/DRTG/Four Factors) add signal beyond what the spread already captures? Phase 4f showed raw stats don't — but efficiency metrics may be less perfectly priced by the market, especially for teams with unusual pace or four-factor profiles.
+
+### Legacy note
+- `agents/agent_pace.py` computed pace as `FGA + 0.44×FTA - OREB + TOV` — same formula, can reuse
+- `data/dual_sided_2014_2025.csv` has no odds, but can be joined with `oddsData.csv` on date+team
+
+---
+
+## Other future edge sources (not yet started)
 - [ ] Injury/lineup edge: scrape injury reports → predict impact on margin
 - [ ] Line movement: track odds changes → detect sharp money
 - [ ] Referee assignments: NBA.com ref data → historical ref tendencies
